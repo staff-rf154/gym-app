@@ -277,14 +277,6 @@ export class ClientsService {
     const client = await this.findEntity(id);
 
     await this.prisma.$transaction(async (tx) => {
-      const chats = await tx.chat.findMany({
-        where: { clientId: id },
-        select: { id: true },
-      });
-      await tx.message.deleteMany({
-        where: { chatId: { in: chats.map((chat) => chat.id) } },
-      });
-      await tx.chat.deleteMany({ where: { clientId: id } });
       await tx.workoutItemResult.deleteMany({
         where: { item: { workout: { clientId: id } } },
       });

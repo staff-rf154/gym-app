@@ -1,16 +1,56 @@
-import { Injectable } from '@nestjs/common';
+import {
+  Injectable,
+  Logger,
+  OnModuleDestroy,
+  OnModuleInit,
+} from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import {
   ThrottlerStorage,
   ThrottlerStorageService,
 } from '@nestjs/throttler';
 import { ThrottlerStorageRecord } from '@nestjs/throttler/dist/throttler-storage-record.interface';
-import { RedisService } from './redis.service';
+import Redis from 'ioredis';
+import { redisKeyPrefix, redisUrlForRole } from './redis-connection';
 
 @Injectable()
-export class RedisThrottlerStorage implements ThrottlerStorage {
+export class RedisThrottlerStorage
+  implements ThrottlerStorage, OnModuleInit, OnModuleDestroy
+{
+  private readonly logger = new Logger(RedisThrottlerStorage.name);
   private readonly fallback = new ThrottlerStorageService();
+  private readonly client: Redis;
+  private readonly keyPrefix: string;
 
-  constructor(private readonly redis: RedisService) {}
+  constructor(configService: ConfigService) {
+    this.client = new Redis(redisUrlForRole(configService, 'throttler'), {
+      lazyConnect: true,
+      maxRetriesPerRequest: 1,
+      enableOfflineQueue: false,
+      retryStrategy: (times) => (times > 5 ? null : Math.min(times * 200, 2000)),
+    });
+    this.client.on('error', () => undefined);
+    this.keyPrefix = redisKeyPrefix(configService);
+  }
+
+  async onModuleInit(): Promise<void> {
+    if (this.client.status === 'ready') {
+      return;
+    }
+
+    try {
+      await this.client.connect();
+      this.logger.log('Redis throttler connected');
+    } catch {
+      this.logger.warn(
+        'Redis throttler unavailable, using in-memory throttling',
+      );
+    }
+  }
+
+  onModuleDestroy(): void {
+    this.client.disconnect();
+  }
 
   async increment(
     key: string,
@@ -19,7 +59,7 @@ export class RedisThrottlerStorage implements ThrottlerStorage {
     blockDuration: number,
     throttlerName: string,
   ): Promise<ThrottlerStorageRecord> {
-    if (!this.redis.isReady) {
+    if (!this.isReady) {
       return this.fallback.increment(
         key,
         ttl,
@@ -30,12 +70,9 @@ export class RedisThrottlerStorage implements ThrottlerStorage {
     }
 
     try {
-      const client = this.redis.connection;
-      const hitsKey = this.redis.namespaced(
-        `throttle:${throttlerName}:${key}`,
-      );
+      const hitsKey = `${this.keyPrefix}throttle:${throttlerName}:${key}`;
       const blockKey = `${hitsKey}:block`;
-      const blockTtl = await client.pttl(blockKey);
+      const blockTtl = await this.client.pttl(blockKey);
 
       if (blockTtl > 0) {
         const timeToExpire = Math.max(1, Math.ceil(blockTtl / 1000));
@@ -47,17 +84,17 @@ export class RedisThrottlerStorage implements ThrottlerStorage {
         };
       }
 
-      const totalHits = await client.incr(hitsKey);
+      const totalHits = await this.client.incr(hitsKey);
       if (totalHits === 1) {
-        await client.pexpire(hitsKey, ttl);
+        await this.client.pexpire(hitsKey, ttl);
       }
 
-      const pttl = await client.pttl(hitsKey);
+      const pttl = await this.client.pttl(hitsKey);
       const timeToExpire = Math.max(1, Math.ceil(pttl / 1000));
       const isBlocked = totalHits > limit;
 
       if (isBlocked && blockDuration > 0) {
-        await client.set(blockKey, '1', 'PX', blockDuration);
+        await this.client.set(blockKey, '1', 'PX', blockDuration);
         return {
           totalHits,
           timeToExpire,
@@ -81,5 +118,9 @@ export class RedisThrottlerStorage implements ThrottlerStorage {
         throttlerName,
       );
     }
+  }
+
+  private get isReady(): boolean {
+    return this.client.status === 'ready';
   }
 }

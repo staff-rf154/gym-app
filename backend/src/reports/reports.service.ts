@@ -11,7 +11,7 @@ import {
   Role,
   WorkoutStatus,
 } from '@prisma/client';
-import { PrismaService } from '../prisma/prisma.service';
+import { PrismaReadService } from '../prisma/prisma-read.service';
 import { CACHE_TTL, RedisService } from '../redis/redis.service';
 import { AttendanceQueryDto } from './dto/attendance-query.dto';
 import { EquipmentUsageQueryDto } from './dto/equipment-usage-query.dto';
@@ -156,7 +156,7 @@ function periodKey(date: Date, unit: 'day' | 'week' | 'month'): string {
 @Injectable()
 export class ReportsService {
   constructor(
-    private readonly prisma: PrismaService,
+    private readonly read: PrismaReadService,
     private readonly redis: RedisService,
   ) {}
 
@@ -190,7 +190,7 @@ export class ReportsService {
       measuredAt.lte = new Date(`${query.to}T23:59:59.999Z`);
     }
 
-    const measurements = await this.prisma.weightMeasurement.findMany({
+    const measurements = await this.read.client.weightMeasurement.findMany({
       where: {
         clientId,
         ...(trainerId ? { measuredBy: userId } : {}),
@@ -226,7 +226,7 @@ export class ReportsService {
     const clientId = await this.resolveClientId(userId, role, query.client_id);
     const trainerId = await this.resolveTrainerId(userId, role);
 
-    const exercise = await this.prisma.exercise.findUnique({
+    const exercise = await this.read.client.exercise.findUnique({
       where: { id: query.exercise_id },
     });
 
@@ -234,7 +234,7 @@ export class ReportsService {
       throw new NotFoundException('Exercise not found');
     }
 
-    const items = await this.prisma.workoutItem.findMany({
+    const items = await this.read.client.workoutItem.findMany({
       where: {
         exerciseId: query.exercise_id,
         workout: {
@@ -291,7 +291,7 @@ export class ReportsService {
     const clientId = await this.resolveClientId(userId, role, query.client_id);
     const trainerId = await this.resolveTrainerId(userId, role);
 
-    const items = await this.prisma.workoutItem.findMany({
+    const items = await this.read.client.workoutItem.findMany({
       where: {
         workout: {
           clientId,
@@ -365,7 +365,7 @@ export class ReportsService {
       ...(scope.clientId ? { clientId: scope.clientId } : {}),
     };
 
-    const clientRows = await this.prisma.workout.groupBy({
+    const clientRows = await this.read.client.workout.groupBy({
       by: ['clientId'],
       where,
       _count: { _all: true },
@@ -379,7 +379,7 @@ export class ReportsService {
     const clientIds = clientRows.map((row) => row.clientId);
     const clients =
       clientIds.length > 0
-        ? await this.prisma.client.findMany({
+        ? await this.read.client.client.findMany({
             where: { id: { in: clientIds } },
             select: { id: true, user: { select: { name: true } } },
           })
@@ -409,7 +409,7 @@ export class ReportsService {
       scope,
     );
     const periodFormat = groupBy === 'month' ? 'YYYY-MM' : 'YYYY-MM-DD';
-    const dynamics = await this.prisma.$queryRaw<AttendanceDynamicsPoint[]>(
+    const dynamics = await this.read.client.$queryRaw<AttendanceDynamicsPoint[]>(
       Prisma.sql`
         SELECT
           to_char(date_trunc(${Prisma.raw(`'${groupBy}'`)}, w.date), ${Prisma.raw(`'${periodFormat}'`)}) AS period,
@@ -465,12 +465,12 @@ export class ReportsService {
         AND ${Prisma.join(conditions, ' AND ')}
     `;
 
-    const [totalRow] = await this.prisma.$queryRaw<{ total: number }[]>(
+    const [totalRow] = await this.read.client.$queryRaw<{ total: number }[]>(
       Prisma.sql`SELECT COUNT(*)::int AS total ${base}`,
     );
     const totalUsage = totalRow?.total ?? 0;
 
-    const typeRows = await this.prisma.$queryRaw<
+    const typeRows = await this.read.client.$queryRaw<
       Array<{ type: GymEquipmentType; usageCount: number; uniqueClients: number }>
     >(Prisma.sql`
       SELECT
@@ -482,7 +482,7 @@ export class ReportsService {
       ORDER BY "usageCount" DESC
     `);
 
-    const equipmentRows = await this.prisma.$queryRaw<
+    const equipmentRows = await this.read.client.$queryRaw<
       Array<{
         equipmentId: string;
         equipmentName: string;
@@ -502,7 +502,7 @@ export class ReportsService {
       ORDER BY "usageCount" DESC, e.name ASC
     `);
 
-    const clientRows = await this.prisma.$queryRaw<
+    const clientRows = await this.read.client.$queryRaw<
       Array<{
         clientId: string;
         clientName: string;
@@ -525,7 +525,7 @@ export class ReportsService {
     `);
 
     const periodFormat = period === 'month' ? 'YYYY-MM' : 'YYYY-MM-DD';
-    const dynamics = await this.prisma.$queryRaw<
+    const dynamics = await this.read.client.$queryRaw<
       EquipmentUsageDynamicsPoint[]
     >(Prisma.sql`
       SELECT
@@ -596,13 +596,13 @@ export class ReportsService {
     if (scope.trainerId) {
       trainerIds = [scope.trainerId];
     } else if (scope.gymId) {
-      const links = await this.prisma.trainerGym.findMany({
+      const links = await this.read.client.trainerGym.findMany({
         where: { gymId: scope.gymId, isActive: true },
         select: { trainerId: true },
       });
       trainerIds = links.map((link) => link.trainerId);
     } else {
-      const trainers = await this.prisma.trainer.findMany({
+      const trainers = await this.read.client.trainer.findMany({
         select: { id: true },
       });
       trainerIds = trainers.map((trainer) => trainer.id);
@@ -612,13 +612,13 @@ export class ReportsService {
       return [];
     }
 
-    const trainers = await this.prisma.trainer.findMany({
+    const trainers = await this.read.client.trainer.findMany({
       where: { id: { in: trainerIds } },
       include: { user: { select: { name: true } } },
       orderBy: { user: { name: 'asc' } },
     });
 
-    const groups = await this.prisma.workout.groupBy({
+    const groups = await this.read.client.workout.groupBy({
       by: ['trainerId', 'clientId'],
       where: {
         status: { in: [WorkoutStatus.COMPLETED, WorkoutStatus.AUTO_CLOSED] },
@@ -632,7 +632,7 @@ export class ReportsService {
     const clientIds = [...new Set(groups.map((group) => group.clientId))];
     const clients =
       clientIds.length > 0
-        ? await this.prisma.client.findMany({
+        ? await this.read.client.client.findMany({
             where: { id: { in: clientIds } },
             select: { id: true, user: { select: { name: true } } },
           })
@@ -794,7 +794,7 @@ export class ReportsService {
     }
 
     if (role === Role.ADMINISTRATOR) {
-      const administrator = await this.prisma.administrator.findUnique({
+      const administrator = await this.read.client.administrator.findUnique({
         where: { userId },
       });
 
@@ -807,7 +807,7 @@ export class ReportsService {
       }
 
       if (filters.client_id) {
-        const link = await this.prisma.clientGym.findFirst({
+        const link = await this.read.client.clientGym.findFirst({
           where: {
             clientId: filters.client_id,
             gymId: administrator.gymId,
@@ -821,7 +821,7 @@ export class ReportsService {
       }
 
       if (filters.trainer_id) {
-        const link = await this.prisma.trainerGym.findFirst({
+        const link = await this.read.client.trainerGym.findFirst({
           where: {
             trainerId: filters.trainer_id,
             gymId: administrator.gymId,
@@ -842,7 +842,7 @@ export class ReportsService {
     }
 
     if (role === Role.TRAINER) {
-      const trainer = await this.prisma.trainer.findUnique({
+      const trainer = await this.read.client.trainer.findUnique({
         where: { userId },
       });
 
@@ -855,7 +855,7 @@ export class ReportsService {
       }
 
       if (filters.client_id) {
-        const link = await this.prisma.clientTrainer.findFirst({
+        const link = await this.read.client.clientTrainer.findFirst({
           where: {
             clientId: filters.client_id,
             trainerId: trainer.id,
@@ -870,7 +870,7 @@ export class ReportsService {
       }
 
       if (filters.gym_id) {
-        const link = await this.prisma.trainerGym.findFirst({
+        const link = await this.read.client.trainerGym.findFirst({
           where: {
             trainerId: trainer.id,
             gymId: filters.gym_id,
@@ -901,7 +901,7 @@ export class ReportsService {
       return undefined;
     }
 
-    const trainer = await this.prisma.trainer.findUnique({
+    const trainer = await this.read.client.trainer.findUnique({
       where: { userId },
       select: { id: true },
     });
@@ -919,7 +919,7 @@ export class ReportsService {
     clientId?: string,
   ): Promise<string> {
     if (role === Role.CLIENT) {
-      const client = await this.prisma.client.findUnique({ where: { userId } });
+      const client = await this.read.client.client.findUnique({ where: { userId } });
 
       if (!client) {
         throw new NotFoundException('Client not found');
@@ -933,7 +933,7 @@ export class ReportsService {
     }
 
     if (role === Role.ADMINISTRATOR) {
-      const administrator = await this.prisma.administrator.findUnique({
+      const administrator = await this.read.client.administrator.findUnique({
         where: { userId },
       });
 
@@ -941,7 +941,7 @@ export class ReportsService {
         throw new ForbiddenException('Administrator profile not found');
       }
 
-      const link = await this.prisma.clientGym.findFirst({
+      const link = await this.read.client.clientGym.findFirst({
         where: {
           clientId,
           gymId: administrator.gymId,
@@ -956,7 +956,7 @@ export class ReportsService {
       return clientId;
     }
 
-    const client = await this.prisma.client.findUnique({
+    const client = await this.read.client.client.findUnique({
       where: { id: clientId },
     });
 
@@ -965,12 +965,12 @@ export class ReportsService {
     }
 
     if (role === Role.TRAINER) {
-      const trainer = await this.prisma.trainer.findUnique({
+      const trainer = await this.read.client.trainer.findUnique({
         where: { userId },
       });
 
       const link = trainer
-        ? await this.prisma.clientTrainer.findFirst({
+        ? await this.read.client.clientTrainer.findFirst({
             where: {
               clientId,
               trainerId: trainer.id,

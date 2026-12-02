@@ -7,10 +7,6 @@ import 'package:gym_trainer/core/api/dio_client.dart';
 import 'package:gym_trainer/features/auth/auth_api.dart';
 import 'package:gym_trainer/features/auth/auth_controller.dart';
 import 'package:gym_trainer/features/auth/models.dart';
-import 'package:gym_trainer/features/chats/chat_api.dart';
-import 'package:gym_trainer/features/chats/chat_models.dart';
-import 'package:gym_trainer/features/chats/chat_providers.dart';
-import 'package:gym_trainer/features/chats/chats_screen.dart';
 import 'package:gym_trainer/features/client/client_calendar_tab.dart';
 import 'package:gym_trainer/features/client/client_nutrition_tab.dart';
 import 'package:gym_trainer/features/client/client_reports_tab.dart';
@@ -30,7 +26,6 @@ import 'package:gym_trainer/features/progress/report_models.dart';
 import 'package:gym_trainer/features/progress/reports_api.dart';
 import 'package:gym_trainer/features/progress/reports_providers.dart';
 import 'package:gym_trainer/features/settings/settings_screen.dart';
-import 'package:socket_io_client/socket_io_client.dart' as io;
 
 ApiClient _dummyApi() => ApiClient(storage: SecureStorage());
 
@@ -178,43 +173,6 @@ class _FakeNotificationsApi extends NotificationsApi {
   }
 }
 
-class _FakeChatApi extends ChatApi {
-  _FakeChatApi() : super(_dummyApi());
-
-  List<ChatSummary> chats = const [];
-  List<ChatMessage> messages = const [];
-  final List<String> sentTexts = [];
-
-  @override
-  Future<List<ChatSummary>> fetchChats() async => chats;
-
-  @override
-  Future<List<ChatMessage>> fetchMessages(
-    String chatId, {
-    int limit = 50,
-  }) async => messages;
-
-  @override
-  Future<ChatMessage> sendMessage(String chatId, String text) async {
-    sentTexts.add(text);
-    return ChatMessage(
-      id: 'm-sent-${sentTexts.length}',
-      chatId: chatId,
-      senderId: _clientUser.userId,
-      text: text,
-      createdAt: DateTime.now(),
-    );
-  }
-
-  @override
-  io.Socket connect() => io.io(
-    'http://127.0.0.1:1/chat',
-    io.OptionBuilder()
-        .setTransports(['websocket'])
-        .disableAutoConnect()
-        .build(),
-  );
-}
 
 ClientWorkout _workout(DateTime date, {String status = 'PLANNED'}) =>
     ClientWorkout(
@@ -591,58 +549,6 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('План и факт по весу'), findsOneWidget);
     expect(find.textContaining('Факт: 82.5 кг'), findsOneWidget);
-  });
-
-  testWidgets('M12: чат показывает сообщение тренера и отправляет ответ', (
-    tester,
-  ) async {
-    final chat = const ChatSummary(
-      id: 'chat-1',
-      type: 'TRAINER_CLIENT',
-      peerId: 'trainer-1',
-      peerName: 'Тренер Пётр',
-      lastMessage: 'Привет',
-      unreadCount: 1,
-    );
-    final api = _FakeChatApi()
-      ..chats = [chat]
-      ..messages = [
-        ChatMessage(
-          id: 'm-1',
-          chatId: 'chat-1',
-          senderId: 'trainer-1',
-          text: 'Как прошла тренировка?',
-          createdAt: DateTime.now(),
-        ),
-      ];
-
-    final container = ProviderContainer(
-      overrides: [
-        chatApiProvider.overrideWithValue(api),
-        authControllerProvider.overrideWith(
-          () => _FakeAuthController(_clientUser),
-        ),
-      ],
-    );
-    addTearDown(container.dispose);
-
-    await tester.pumpWidget(_app(container, const ChatsScreen()));
-    await tester.pumpAndSettle();
-
-    expect(find.text('Тренер Пётр'), findsOneWidget);
-    expect(find.text('Привет'), findsOneWidget);
-
-    await tester.tap(find.text('Тренер Пётр'));
-    await tester.pumpAndSettle();
-
-    expect(find.text('Как прошла тренировка?'), findsOneWidget);
-
-    await tester.enterText(find.byType(TextField), 'Всё отлично');
-    await tester.tap(find.byIcon(Icons.send));
-    await tester.pumpAndSettle();
-
-    expect(api.sentTexts, contains('Всё отлично'));
-    expect(find.text('Всё отлично'), findsOneWidget);
   });
 
   testWidgets('M13: уведомление видно и отмечается прочитанным', (

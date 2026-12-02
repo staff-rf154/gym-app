@@ -5,7 +5,6 @@ import { ServeStaticModule } from '@nestjs/serve-static';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { join } from 'node:path';
 import { AuthModule } from './auth/auth.module';
-import { ChatsModule } from './chats/chats.module';
 import { ClientsModule } from './clients/clients.module';
 import { ClientTrainersModule } from './client-trainers/client-trainers.module';
 import { JwtAuthGuard } from './common/guards/jwt-auth.guard';
@@ -109,7 +108,6 @@ import { WorkoutsModule } from './workouts/workouts.module';
     TrainerClientsModule,
     NutritionModule,
     NotificationsModule,
-    ChatsModule,
     AdministratorsModule,
     AdministratorModule,
     DashboardModule,

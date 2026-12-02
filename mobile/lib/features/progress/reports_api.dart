@@ -1,4 +1,3 @@
-import 'package:dio/dio.dart';
 
 import '../../core/api/dio_client.dart';
 import 'report_models.dart';
@@ -59,26 +58,6 @@ class ReportsApi {
       },
     );
     return ExerciseProgress.fromJson(response.data!);
-  }
-
-  Future<List<int>> downloadPdf({
-    required String kind,
-    required String clientId,
-    required String period,
-    DateTime? from,
-    DateTime? to,
-  }) async {
-    final response = await _api.dio.get<List<int>>(
-      '/reports/pdf/$kind',
-      queryParameters: {
-        if (clientId.isNotEmpty) 'client_id': clientId,
-        'period': period,
-        if (from != null) 'from': _dateOnly(from),
-        if (to != null) 'to': _dateOnly(to),
-      },
-      options: Options(responseType: ResponseType.bytes),
-    );
-    return response.data ?? const [];
   }
 
   static String _dateOnly(DateTime value) {

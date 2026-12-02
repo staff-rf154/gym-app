@@ -1,3 +1,5 @@
+import 'package:dio/dio.dart';
+
 import '../../core/api/dio_client.dart';
 import 'weight_measurement.dart';
 
@@ -30,6 +32,7 @@ class WeightsApi {
         'measuredAt': measuredAt.toUtc().toIso8601String(),
         if (comment != null && comment.isNotEmpty) 'comment': comment,
       },
+      options: Options(extra: const {'offline_queue': true}),
     );
   }
 }

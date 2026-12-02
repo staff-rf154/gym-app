@@ -14,14 +14,12 @@ const ADMIN_ACTIONS: QuickAction[] = [
   { label: 'Тренеры', path: '/protected/trainers' },
   { label: 'Клиенты', path: '/protected/clients' },
   { label: 'Отчёты', path: '/protected/reports/attendance' },
-  { label: 'Чаты', path: '/protected/chats' },
 ];
 
 const ADMINISTRATOR_ACTIONS: QuickAction[] = [
   { label: 'Клиенты', path: '/protected/administrator/clients' },
   { label: 'Тренеры', path: '/protected/administrator/trainers' },
   { label: 'Отчёты', path: '/protected/reports/attendance' },
-  { label: 'Чаты', path: '/protected/chats' },
 ];
 
 const TRAINER_ACTIONS: QuickAction[] = [

@@ -5,9 +5,6 @@ import '../../core/api/api_error.dart';
 import '../../core/utils/format.dart';
 import '../../core/utils/timezone.dart';
 import '../auth/auth_controller.dart';
-import '../chats/chat_models.dart';
-import '../chats/chat_providers.dart';
-import '../chats/chat_screen.dart';
 import '../client/client_workout_models.dart';
 import '../client/workout_view_screen.dart';
 import '../nutrition/nutrition_tab.dart';
@@ -25,7 +22,7 @@ class ClientCardScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return DefaultTabController(
-      length: 5,
+      length: 4,
       child: Scaffold(
         appBar: AppBar(
           title: Text(client.name),
@@ -36,7 +33,6 @@ class ClientCardScreen extends StatelessWidget {
               Tab(text: 'Прогресс'),
               Tab(text: 'Питание'),
               Tab(text: 'Вес'),
-              Tab(text: 'Чат'),
             ],
           ),
         ),
@@ -50,7 +46,6 @@ class ClientCardScreen extends StatelessWidget {
                   ProgressTab(clientId: client.id),
                   NutritionTab(client: client),
                   WeightTab(client: client),
-                  _ChatTab(client: client),
                 ],
               ),
             ),
@@ -293,102 +288,5 @@ class _ClientSummary extends StatelessWidget {
         ),
       ),
     );
-  }
-}
-
-class _ChatTab extends ConsumerWidget {
-  const _ChatTab({required this.client});
-
-  final TrainerClient client;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final chats = ref.watch(chatsProvider);
-
-    return switch (chats) {
-      AsyncData(:final value) => _buildLoaded(context, ref, value),
-      AsyncError() => Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              const Icon(Icons.cloud_off, size: 48),
-              const SizedBox(height: 12),
-              const Text('Не удалось загрузить чаты'),
-              const SizedBox(height: 12),
-              FilledButton(
-                onPressed: () => ref.invalidate(chatsProvider),
-                child: const Text('Повторить'),
-              ),
-            ],
-          ),
-        ),
-      ),
-      _ => const Center(child: CircularProgressIndicator()),
-    };
-  }
-
-  Widget _buildLoaded(
-    BuildContext context,
-    WidgetRef ref,
-    List<ChatSummary> chats,
-  ) {
-    ChatSummary? chat;
-    for (final item in chats) {
-      if (item.peerId == client.userId) {
-        chat = item;
-        break;
-      }
-    }
-
-    if (chat == null) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              const Icon(Icons.chat_bubble_outline, size: 48),
-              const SizedBox(height: 12),
-              Text(
-                'Чат с ${client.name} ещё не создан',
-                textAlign: TextAlign.center,
-              ),
-              const SizedBox(height: 16),
-              FilledButton.icon(
-                onPressed: () => _startChat(context, ref),
-                icon: const Icon(Icons.add_comment_outlined),
-                label: const Text('Начать чат'),
-              ),
-            ],
-          ),
-        ),
-      );
-    }
-
-    return ChatConversation(chat: chat);
-  }
-
-  Future<void> _startChat(BuildContext context, WidgetRef ref) async {
-    try {
-      final chat = await ref.read(chatApiProvider).createChat(
-        type: 'CLIENT_TRAINER',
-        clientId: client.id,
-      );
-      ref.invalidate(chatsProvider);
-      if (!context.mounted) {
-        return;
-      }
-      await Navigator.of(context).push(
-        MaterialPageRoute<void>(builder: (_) => ChatScreen(chat: chat)),
-      );
-    } catch (error) {
-      if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(apiErrorMessage(error))),
-        );
-      }
-    }
   }
 }

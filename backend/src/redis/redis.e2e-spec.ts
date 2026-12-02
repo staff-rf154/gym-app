@@ -1,10 +1,16 @@
 import { INestApplication, ValidationPipe } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { Test, TestingModule } from '@nestjs/testing';
 import { Role } from '@prisma/client';
 import * as bcrypt from 'bcrypt';
+import Redis from 'ioredis';
 import request from 'supertest';
 import { AppModule } from '../app.module';
 import { PrismaService } from '../prisma/prisma.service';
+import {
+  redisKeyPrefix,
+  redisUrlForRole,
+} from './redis-connection';
 import { RedisService } from './redis.service';
 
 const API_PREFIX = '/api/v1';
@@ -17,6 +23,8 @@ describe('Redis cache and throttling (e2e)', () => {
   let app: INestApplication;
   let prisma: PrismaService;
   let redis: RedisService;
+  let throttlerRedis: Redis;
+  let throttlerPrefix: string;
   let adminToken: string;
   let gymId: string | null = null;
 
@@ -56,6 +64,9 @@ describe('Redis cache and throttling (e2e)', () => {
 
     prisma = app.get(PrismaService);
     redis = app.get(RedisService);
+    const config = app.get(ConfigService);
+    throttlerPrefix = redisKeyPrefix(config);
+    throttlerRedis = new Redis(redisUrlForRole(config, 'throttler'));
 
     await prisma.refreshToken.deleteMany({
       where: { user: { phone: { in: [ADMIN_PHONE, TRAINER_PHONE] } } },
@@ -98,6 +109,23 @@ describe('Redis cache and throttling (e2e)', () => {
 
     await redis.invalidatePrefix('cache:');
     await redis.invalidatePrefix('throttle:');
+
+    let cursor = '0';
+    do {
+      const [nextCursor, keys] = await throttlerRedis.scan(
+        cursor,
+        'MATCH',
+        `${throttlerPrefix}throttle:*`,
+        'COUNT',
+        100,
+      );
+      cursor = nextCursor;
+      if (keys.length > 0) {
+        await throttlerRedis.del(...keys);
+      }
+    } while (cursor !== '0');
+    await throttlerRedis.quit();
+
     await app.close();
     await prisma.$disconnect();
   });
@@ -105,8 +133,8 @@ describe('Redis cache and throttling (e2e)', () => {
   it('throttler пишет счётчики в Redis', async () => {
     expect(redis.isReady).toBe(true);
 
-    const keys = await redis.connection.keys(
-      redis.namespaced('throttle:*'),
+    const keys = await throttlerRedis.keys(
+      `${throttlerPrefix}throttle:*`,
     );
     expect(keys.length).toBeGreaterThan(0);
   });

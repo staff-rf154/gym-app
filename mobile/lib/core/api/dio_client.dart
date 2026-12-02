@@ -3,15 +3,21 @@ import 'dart:io';
 import 'package:dio/dio.dart';
 import 'package:dio/io.dart';
 
+import '../offline/offline_interceptor.dart';
+import '../offline/offline_store.dart';
 import '../storage/secure_storage.dart';
 import 'api_config.dart';
 
 typedef CertificatePrompt = Future<bool> Function(String host, String details);
 
 class ApiClient {
-  ApiClient({required this.storage, Dio? dio, Dio? refreshDio})
-    : _dio = dio ?? Dio(),
-      _refreshDio = refreshDio ?? Dio() {
+  ApiClient({
+    required this.storage,
+    Dio? dio,
+    Dio? refreshDio,
+    this.offlineStore,
+  }) : _dio = dio ?? Dio(),
+       _refreshDio = refreshDio ?? Dio() {
     _configure(_dio);
     _configure(_refreshDio);
     _dio.interceptors.add(
@@ -66,9 +72,14 @@ class ApiClient {
         },
       ),
     );
+    final cache = offlineStore;
+    if (cache != null) {
+      _dio.interceptors.add(OfflineInterceptor(cache));
+    }
   }
 
   final SecureStorage storage;
+  final OfflineStore? offlineStore;
   final Dio _dio;
   final Dio _refreshDio;
 
@@ -137,6 +148,16 @@ class ApiClient {
     _accessToken = null;
     _refreshToken = null;
     await storage.clearAuth();
+
+    final cache = offlineStore;
+    if (cache != null) {
+      try {
+        await cache.clearCache();
+        await cache.clearPending();
+      } catch (_) {
+        // Local data is best-effort; tokens are already cleared.
+      }
+    }
   }
 
   void _configure(Dio dio) {

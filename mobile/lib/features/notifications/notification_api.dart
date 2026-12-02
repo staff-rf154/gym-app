@@ -1,3 +1,5 @@
+import 'package:dio/dio.dart';
+
 import '../../core/api/dio_client.dart';
 import 'notification_models.dart';
 
@@ -19,7 +21,10 @@ class NotificationsApi {
   }
 
   Future<void> markRead(String id) async {
-    await _api.dio.post<void>('/notifications/$id/read');
+    await _api.dio.post<void>(
+      '/notifications/$id/read',
+      options: Options(extra: const {'offline_queue': true}),
+    );
   }
 
   Future<void> registerPushToken(String token) async {

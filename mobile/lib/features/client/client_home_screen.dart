@@ -5,8 +5,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/push/push_service.dart';
 import '../auth/models.dart';
-import '../chats/chat_providers.dart';
-import '../chats/chats_screen.dart';
 import '../notifications/notification_bell.dart';
 import '../notifications/startup_notifications.dart';
 import '../settings/settings_screen.dart';
@@ -51,7 +49,6 @@ class _ClientHomeScreenState extends ConsumerState<ClientHomeScreen> {
     'Тренировки',
     'Питание',
     'Отчёты',
-    'Чаты',
     'Настройки',
   ];
 
@@ -61,14 +58,12 @@ class _ClientHomeScreenState extends ConsumerState<ClientHomeScreen> {
       1 => const ClientWorkoutsTab(),
       2 => const ClientNutritionTab(),
       3 => const ClientReportsTab(),
-      4 => const ChatsScreen(embedded: true),
       _ => const SettingsScreen(embedded: true),
     };
   }
 
   @override
   Widget build(BuildContext context) {
-    final unreadChats = ref.watch(unreadChatsProvider);
     return Scaffold(
       appBar: AppBar(
         title: Text(_titles[_index]),
@@ -121,19 +116,6 @@ class _ClientHomeScreenState extends ConsumerState<ClientHomeScreen> {
             icon: Icon(Icons.insights_outlined),
             selectedIcon: Icon(Icons.insights),
             label: 'Отчёты',
-          ),
-          NavigationDestination(
-            icon: Badge(
-              isLabelVisible: unreadChats > 0,
-              label: Text('$unreadChats'),
-              child: const Icon(Icons.chat_bubble_outline),
-            ),
-            selectedIcon: Badge(
-              isLabelVisible: unreadChats > 0,
-              label: Text('$unreadChats'),
-              child: const Icon(Icons.chat_bubble),
-            ),
-            label: 'Чаты',
           ),
           const NavigationDestination(
             icon: Icon(Icons.settings_outlined),

@@ -1,3 +1,5 @@
+import 'package:dio/dio.dart';
+
 import '../../core/api/dio_client.dart';
 import '../client/client_workout_models.dart';
 import 'workout_models.dart';
@@ -113,6 +115,7 @@ class WorkoutsApi {
     await _api.dio.put<void>(
       '/trainer/workout-items/$itemId/result',
       data: input.toJson(),
+      options: Options(extra: const {'offline_queue': true}),
     );
   }
 

@@ -11,8 +11,8 @@ ssl/
 .DS_Store
 
 # Flutter / Android build artifacts
-*.apk
-*.aab
+#*.apk
+#*.aab
 .dart_tool/
 .gradle/
 .flutter-plugins

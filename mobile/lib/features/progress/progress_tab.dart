@@ -9,7 +9,7 @@ import '../../core/api/api_error.dart';
 import '../client/client_workout_models.dart';
 import '../common/period_filter.dart';
 import 'exercise_progress_screen.dart';
-import 'pdf_export_button.dart';
+import 'csv_export_button.dart';
 import 'report_models.dart';
 import 'reports_providers.dart';
 
@@ -48,15 +48,15 @@ class _ProgressTabState extends ConsumerState<ProgressTab> {
           spacing: 8,
           runSpacing: 8,
           children: [
-            PdfExportButton(
+            CsvExportButton(
               clientId: widget.clientId,
               kind: 'weight',
-              label: 'PDF: вес',
+              label: 'CSV: вес',
             ),
-            PdfExportButton(
+            CsvExportButton(
               clientId: widget.clientId,
               kind: 'exercises',
-              label: 'PDF: упражнения',
+              label: 'CSV: упражнения',
             ),
           ],
         ),

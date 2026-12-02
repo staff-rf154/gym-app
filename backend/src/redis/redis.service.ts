@@ -5,12 +5,13 @@ import {
   OnModuleInit,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { randomUUID } from 'node:crypto';
 import Redis from 'ioredis';
+import { redisKeyPrefix, redisUrlForRole } from './redis-connection';
 
 export const CACHE_TTL = {
   reference: 300,
   reports: 60,
+  dashboard: 30,
 } as const;
 
 @Injectable()
@@ -21,13 +22,7 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
   private ready = false;
 
   constructor(configService: ConfigService) {
-    const explicitUrl = configService.get<string>('REDIS_URL');
-    const password = configService.get<string>('REDIS_PASSWORD') ?? '';
-    const host = configService.get<string>('REDIS_HOST') ?? '127.0.0.1';
-    const port = configService.get<string>('REDIS_PORT') ?? '6379';
-    const url =
-      explicitUrl ??
-      `redis://${password ? `:${encodeURIComponent(password)}@` : ''}${host}:${port}`;
+    const url = redisUrlForRole(configService, 'cache');
 
     this.client = new Redis(url, {
       lazyConnect: true,
@@ -37,19 +32,7 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
     });
     this.client.on('error', () => undefined);
 
-    const configuredPrefix = configService
-      .get<string>('REDIS_KEY_PREFIX')
-      ?.trim();
-    const testPrefix =
-      process.env.NODE_ENV === 'test'
-        ? `test:${process.pid}:${randomUUID().slice(0, 8)}`
-        : '';
-
-    this.keyPrefix = configuredPrefix
-      ? `${configuredPrefix}:`
-      : testPrefix
-        ? `${testPrefix}:`
-        : '';
+    this.keyPrefix = redisKeyPrefix(configService);
   }
 
   namespaced(key: string): string {

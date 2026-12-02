@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'core/api/api_error.dart';
+import 'core/offline/offline_banner.dart';
 import 'core/ui/app_navigator.dart';
 import 'features/auth/auth_controller.dart';
 import 'features/auth/login_screen.dart';
@@ -49,6 +50,8 @@ class GymTrainerApp extends ConsumerWidget {
         ),
       ),
       home: home,
+      builder: (context, child) =>
+          OfflineBanner(child: child ?? const SizedBox.shrink()),
     );
   }
 }

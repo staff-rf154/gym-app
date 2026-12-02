@@ -22,7 +22,6 @@ const adminMenuItems: MenuProps['items'] = [
   { key: 'templates', label: 'Шаблоны' },
   { key: 'products', label: 'Продукты' },
   { key: 'notifications', label: 'Уведомления' },
-  { key: 'chats', label: 'Чаты' },
   { key: 'settings', label: 'Настройки' },
 ];
 
@@ -30,7 +29,6 @@ const administratorMenuItems: MenuProps['items'] = [
   { key: 'administrator/clients', label: 'Клиенты' },
   { key: 'administrator/trainers', label: 'Тренеры' },
   { key: 'administrator/templates', label: 'Шаблоны' },
-  { key: 'chats', label: 'Чаты' },
   { key: 'reports/attendance', label: 'Отчёт: посещаемость' },
   { key: 'reports/equipment', label: 'Отчёт: тренажёры' },
   { key: 'reports/trainers', label: 'Отчёт: тренеры' },

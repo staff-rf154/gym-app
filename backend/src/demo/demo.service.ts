@@ -1034,28 +1034,6 @@ export class DemoService {
           where: { userId: { in: userIds } },
         });
 
-        const demoChats = await tx.chat.findMany({
-          where: {
-            OR: [
-              { clientId: { in: clientIds } },
-              { trainerId: { in: trainerIds } },
-              { adminId: { in: userIds } },
-            ],
-          },
-          select: { id: true },
-        });
-        const chatIds = demoChats.map((chat) => chat.id);
-
-        await tx.message.deleteMany({
-          where: {
-            OR: [
-              { senderId: { in: userIds } },
-              { chatId: { in: chatIds } },
-            ],
-          },
-        });
-        await tx.chat.deleteMany({ where: { id: { in: chatIds } } });
-
         await tx.notificationRecipient.deleteMany({
           where: {
             OR: [

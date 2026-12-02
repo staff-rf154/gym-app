@@ -10,7 +10,7 @@ import { RedisService } from './redis.service';
 const MUTATION_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 
 const REPORT_PATH =
-  /\/(clients|trainers|workouts|equipment|gym-links|administrators?|demo)(?:\/|$)/;
+  /\/(clients|trainers|workouts|equipment|gym-links|administrators?|weight-measurements|demo)(?:\/|$)/;
 
 const PREFIX_BY_PATH: Array<[RegExp, string]> = [
   [/\/gyms(?:\/|$)/, 'cache:gyms:'],
@@ -44,6 +44,7 @@ export class CacheInvalidationInterceptor implements NestInterceptor {
 
         if (path.includes('/demo')) {
           prefixes.add('cache:reports:');
+          prefixes.add('cache:dashboard:');
           prefixes.add('cache:gyms:');
           prefixes.add('cache:exercises:');
           prefixes.add('cache:food-products:');
@@ -51,6 +52,7 @@ export class CacheInvalidationInterceptor implements NestInterceptor {
         } else {
           if (REPORT_PATH.test(path)) {
             prefixes.add('cache:reports:');
+            prefixes.add('cache:dashboard:');
           }
 
           for (const [pattern, prefix] of PREFIX_BY_PATH) {

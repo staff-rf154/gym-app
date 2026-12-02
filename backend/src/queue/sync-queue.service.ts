@@ -7,6 +7,10 @@ import {
 import { ConfigService } from '@nestjs/config';
 import { randomUUID } from 'node:crypto';
 import Redis from 'ioredis';
+import {
+  redisKeyPrefix,
+  redisUrlForRole,
+} from '../redis/redis-connection';
 
 type SyncJob = {
   id: string;
@@ -27,18 +31,14 @@ export class SyncQueueService implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(SyncQueueService.name);
   private readonly handlers = new Map<string, SyncHandler>();
   private readonly url: string;
+  private readonly keyPrefix: string;
   private worker?: Redis;
   private stopping = false;
   private localChain: Promise<unknown> = Promise.resolve();
 
   constructor(configService: ConfigService) {
-    const explicitUrl = configService.get<string>('REDIS_URL');
-    const password = configService.get<string>('REDIS_PASSWORD') ?? '';
-    const host = configService.get<string>('REDIS_HOST') ?? '127.0.0.1';
-    const port = configService.get<string>('REDIS_PORT') ?? '6379';
-    this.url =
-      explicitUrl ??
-      `redis://${password ? `:${encodeURIComponent(password)}@` : ''}${host}:${port}`;
+    this.url = redisUrlForRole(configService, 'queue');
+    this.keyPrefix = redisKeyPrefix(configService);
   }
 
   async onModuleInit(): Promise<void> {
@@ -70,6 +70,10 @@ export class SyncQueueService implements OnModuleInit, OnModuleDestroy {
     this.worker = undefined;
   }
 
+  private key(key: string): string {
+    return `${this.keyPrefix}${key}`;
+  }
+
   register(name: string, handler: SyncHandler): void {
     this.handlers.set(name, handler);
   }
@@ -94,10 +98,10 @@ export class SyncQueueService implements OnModuleInit, OnModuleDestroy {
     }
 
     const job: SyncJob = { id: randomUUID(), name, payload };
-    const resultKey = `${RESULT_KEY_PREFIX}${job.id}`;
+    const resultKey = this.key(`${RESULT_KEY_PREFIX}${job.id}`);
 
     try {
-      await this.worker.lpush(QUEUE_KEY, JSON.stringify(job));
+      await this.worker.lpush(this.key(QUEUE_KEY), JSON.stringify(job));
       const result = await this.worker.brpop(
         resultKey,
         RESULT_TIMEOUT_SECONDS,
@@ -140,7 +144,11 @@ export class SyncQueueService implements OnModuleInit, OnModuleDestroy {
       let raw: string | null = null;
 
       try {
-        raw = await this.worker.brpoplpush(QUEUE_KEY, PROCESSING_KEY, 1);
+        raw = await this.worker.brpoplpush(
+          this.key(QUEUE_KEY),
+          this.key(PROCESSING_KEY),
+          1,
+        );
       } catch {
         await new Promise((resolve) => setTimeout(resolve, 1000));
         continue;
@@ -171,7 +179,9 @@ export class SyncQueueService implements OnModuleInit, OnModuleDestroy {
           await this.pushResult(job.id, { ok: false, error: message });
         }
       } finally {
-        await this.worker?.lrem(PROCESSING_KEY, 1, raw).catch(() => undefined);
+        await this.worker
+          ?.lrem(this.key(PROCESSING_KEY), 1, raw)
+          .catch(() => undefined);
       }
     }
   }
@@ -180,7 +190,7 @@ export class SyncQueueService implements OnModuleInit, OnModuleDestroy {
     id: string,
     result: { ok: boolean; value?: unknown; error?: string },
   ): Promise<void> {
-    const key = `${RESULT_KEY_PREFIX}${id}`;
+    const key = this.key(`${RESULT_KEY_PREFIX}${id}`);
     await this.worker
       ?.multi()
       .lpush(key, JSON.stringify(result))
@@ -196,7 +206,7 @@ export class SyncQueueService implements OnModuleInit, OnModuleDestroy {
 
     for (;;) {
       const moved = await this.worker
-        .rpoplpush(PROCESSING_KEY, QUEUE_KEY)
+        .rpoplpush(this.key(PROCESSING_KEY), this.key(QUEUE_KEY))
         .catch(() => null);
 
       if (!moved) {

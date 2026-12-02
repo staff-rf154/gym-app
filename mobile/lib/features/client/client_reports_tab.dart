@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../auth/auth_controller.dart';
-import '../progress/pdf_export_button.dart';
+import '../progress/csv_export_button.dart';
 import '../progress/progress_tab.dart';
 
 class ClientReportsTab extends ConsumerWidget {
@@ -48,10 +48,10 @@ class _WeightTab extends StatelessWidget {
       children: [
         Align(
           alignment: Alignment.centerLeft,
-          child: PdfExportButton(
+          child: CsvExportButton(
             clientId: '',
             kind: 'weight',
-            label: 'Экспорт PDF',
+            label: 'Экспорт CSV',
           ),
         ),
         WeightChartSection(clientId: clientId),
@@ -72,10 +72,10 @@ class _ExercisesTab extends StatelessWidget {
       children: [
         Align(
           alignment: Alignment.centerLeft,
-          child: PdfExportButton(
+          child: CsvExportButton(
             clientId: '',
             kind: 'exercises',
-            label: 'Экспорт PDF',
+            label: 'Экспорт CSV',
           ),
         ),
         ExerciseSummarySection(clientId: clientId),

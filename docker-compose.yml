@@ -23,6 +23,29 @@ services:
       interval: 5s
       timeout: 5s
       retries: 5
+  postgres-replica:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      REPLICATION_PASSWORD: ${POSTGRES_PASSWORD}
+      PGDATA: /var/lib/postgresql/data
+    volumes:
+      - pgreplica:/var/lib/postgresql/data
+      - ./postgres-config/postgresql.conf:/etc/postgresql/postgresql.conf:ro
+      - ./postgres-config/pg_hba.conf:/etc/postgresql/pg_hba.conf:ro
+      - ./postgres-config/init-replica.sh:/init-replica.sh:ro
+    entrypoint: ["/bin/sh", "/init-replica.sh"]
+    ports:
+      - "127.0.0.1:5433:5432"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U gym -d gym"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
   redis:
     image: redis:7-alpine
     restart: unless-stopped
@@ -60,6 +83,7 @@ services:
       - "8080:8080"
     environment:
       DATABASE_URL: postgresql://gym:${POSTGRES_PASSWORD}@postgres:5432/gym
+      DATABASE_REPLICA_URL: postgresql://gym:${POSTGRES_PASSWORD}@postgres-replica:5432/gym
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
       JWT_SECRET: ${JWT_SECRET}
       JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET}
@@ -70,6 +94,9 @@ services:
       REDIS_HOST: redis
       REDIS_PORT: "6379"
       REDIS_PASSWORD: ${REDIS_PASSWORD}
+      REDIS_CACHE_DB: "0"
+      REDIS_QUEUE_DB: "1"
+      REDIS_THROTTLER_DB: "2"
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000,http://127.0.0.1:3000}
       ENABLE_SWAGGER: ${ENABLE_SWAGGER:-true}
       FCM_CREDENTIALS_JSON: ${FCM_CREDENTIALS_JSON:-}
@@ -105,3 +132,4 @@ services:
 
 volumes:
   pgdata:
+  pgreplica:

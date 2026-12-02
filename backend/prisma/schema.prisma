@@ -50,15 +50,7 @@ enum NutritionType {
 enum NotificationType {
   SYSTEM
   WORKOUT
-  MESSAGE
-  CHAT
   NUTRITION
-}
-
-enum ChatType {
-  CLIENT_TRAINER
-  CLIENT_ADMIN
-  TRAINER_ADMIN
 }
 
 model User {
@@ -75,11 +67,9 @@ model User {
   trainer                 Trainer?
   administrator           Administrator?
   measurements            WeightMeasurement[]     @relation("Measurer")
-  sentMessages            Message[]
   sentNotifications       Notification[]
   notificationRecipients  NotificationRecipient[]
   refreshTokens           RefreshToken[]
-  adminChats              Chat[]
   createdWorkoutTemplates WorkoutTemplate[]       @relation("WorkoutTemplateCreator")
 }
 
@@ -181,7 +171,6 @@ model Client {
   clientGyms               ClientGym[]
   workouts                 Workout[]
   nutritionRecommendations NutritionRecommendation[]
-  chats                    Chat[]
 
   @@index([goalId])
 }
@@ -200,7 +189,6 @@ model Trainer {
   workoutTemplates         WorkoutTemplate[]
   workouts                 Workout[]
   nutritionRecommendations NutritionRecommendation[]
-  chats                    Chat[]
 
   @@index([isActive])
 }
@@ -404,39 +392,6 @@ model NutritionRecommendation {
 
   @@index([clientId, createdAt])
   @@index([trainerId, createdAt])
-}
-
-model Chat {
-  id        String   @id @default(uuid()) @db.Uuid
-  type      ChatType
-  clientId  String?  @db.Uuid
-  trainerId String?  @db.Uuid
-  adminId   String?  @db.Uuid
-  createdAt DateTime @default(now()) @db.Timestamptz
-
-  client   Client?   @relation(fields: [clientId], references: [id])
-  trainer  Trainer?  @relation(fields: [trainerId], references: [id])
-  admin    User?     @relation(fields: [adminId], references: [id])
-  messages Message[]
-
-  @@index([clientId, createdAt])
-  @@index([trainerId, createdAt])
-  @@index([adminId, createdAt])
-}
-
-model Message {
-  id            String    @id @default(uuid()) @db.Uuid
-  chatId        String    @db.Uuid
-  senderId      String    @db.Uuid
-  text          String
-  attachmentUrl String?
-  createdAt     DateTime  @default(now()) @db.Timestamptz
-  readAt        DateTime? @db.Timestamptz
-
-  chat   Chat @relation(fields: [chatId], references: [id])
-  sender User @relation(fields: [senderId], references: [id])
-
-  @@index([chatId, createdAt])
 }
 
 model Notification {

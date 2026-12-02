@@ -1,4 +1,4 @@
-# ER — модель данных (актуально на 2026-11-16)
+# ER — модель данных (актуально на 2026-11-17)
 
 Источник истины — `backend/prisma/schema.prisma`. Все `DateTime` хранятся как
 `timestamptz` (UTC); `Workout.date`, `Client.birthdate`, `validFrom/validTo`
@@ -12,8 +12,7 @@
 - `Gender`: `MALE`, `FEMALE`, `OTHER`
 - `WorkoutStatus`: `PLANNED`, `IN_PROGRESS`, `COMPLETED`, `AUTO_CLOSED`, `MISSED`
 - `NutritionType`: `DAILY`, `POST_WORKOUT`
-- `ChatType`: `CLIENT_TRAINER`, `CLIENT_ADMIN`, `TRAINER_ADMIN`
-- `NotificationType`: `SYSTEM`, `WORKOUT`, `MESSAGE`, `CHAT`, `NUTRITION`
+- `NotificationType`: `SYSTEM`, `WORKOUT`, `NUTRITION`
 
 ## User
 
@@ -21,8 +20,8 @@
 `name text`, `pushToken text? UNIQUE`, `timezone text DEFAULT 'Asia/Novosibirsk'`,
 `createdAt timestamptz`.
 
-Связи: `client?`, `trainer?`, `administrator?`, измерения (`Measurer`), сообщения,
-уведомления, получатели, refresh-токены, админские чаты, созданные шаблоны.
+Связи: `client?`, `trainer?`, `administrator?`, измерения (`Measurer`),
+уведомления, получатели, refresh-токены, созданные шаблоны.
 
 ## Gym
 
@@ -156,23 +155,10 @@
 `createdAt timestamptz`. Индексы: `(clientId, createdAt)`,
 `(trainerId, createdAt)`. Назначает/архивирует только тренер.
 
-## Chat
-
-`id uuid PK`, `type ChatType`, `clientId uuid? FK→Client`,
-`trainerId uuid? FK→Trainer`, `adminId uuid? FK→User`,
-`createdAt timestamptz`. Индексы: `(clientId, createdAt)`,
-`(trainerId, createdAt)`, `(adminId, createdAt)`.
-
-## Message
-
-`id uuid PK`, `chatId FK→Chat`, `senderId FK→User`, `text text`,
-`attachmentUrl text?`, `createdAt timestamptz`, `readAt timestamptz?`.
-Индекс: `(chatId, createdAt)`. Вложения в MVP не используются.
-
 ## Notification
 
 `id uuid PK`, `gymId uuid? FK→Gym`, `type NotificationType DEFAULT SYSTEM`,
-`entityId uuid?` (id тренировки/чата/сообщения/питания), `title text`,
+`entityId uuid?` (id тренировки/питания), `title text`,
 `body text`, `senderId FK→User`, `createdAt timestamptz`.
 Индексы: `(gymId, createdAt)`, `(senderId)`, `(type, createdAt)`.
 
@@ -198,4 +184,5 @@
 `20261113150000_workout_started_at`,
 `20261114100000_workout_statuses_tz`,
 `20261115133608_notifications_inbox_types`,
-`20261116103000_rename_reception_to_administrator`.
+`20261116103000_rename_reception_to_administrator`,
+`20261117120000_remove_chats`.

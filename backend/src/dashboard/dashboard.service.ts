@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { Role, WorkoutStatus } from '@prisma/client';
-import { PrismaService } from '../prisma/prisma.service';
+import { PrismaReadService } from '../prisma/prisma-read.service';
+import { CACHE_TTL, RedisService } from '../redis/redis.service';
 import { DashboardQueryDto } from './dto/dashboard-query.dto';
 
 export interface DashboardReportSummary {
@@ -40,7 +41,10 @@ function previousWeekRange(): { from: string; to: string } {
 
 @Injectable()
 export class DashboardService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly read: PrismaReadService,
+    private readonly redis: RedisService,
+  ) {}
 
   async getStats(
     userId: string,
@@ -50,17 +54,38 @@ export class DashboardService {
     const gymId =
       role === Role.ADMINISTRATOR
         ? (
-            await this.prisma.administrator.findUnique({
+            await this.read.client.administrator.findUnique({
               where: { userId },
               select: { gymId: true },
             })
           )?.gymId
         : undefined;
 
+    const period =
+      query.from && query.to
+        ? { from: query.from, to: query.to }
+        : previousWeekRange();
+
+    const cacheKey = [
+      'cache:dashboard',
+      userId,
+      role,
+      gymId ?? 'all',
+      period.from,
+      period.to,
+    ].join(':');
+
+    return this.redis.getOrSet(cacheKey, CACHE_TTL.dashboard, () =>
+      this.computeStats(gymId, period),
+    );
+  }
+
+  private async computeStats(
+    gymId: string | undefined,
+    period: { from: string; to: string },
+  ): Promise<DashboardStats> {
+    const db = this.read.client;
     const gymScope = gymId ? { gymId } : {};
-    const period = query.from && query.to
-      ? { from: query.from, to: query.to }
-      : previousWeekRange();
     const from = new Date(`${period.from}T00:00:00.000Z`);
     const to = new Date(`${period.to}T23:59:59.999Z`);
 
@@ -85,44 +110,42 @@ export class DashboardService {
       equipmentUsage,
       periodWorkouts,
     ] = await Promise.all([
-      gymId ? Promise.resolve(1) : this.prisma.gym.count(),
+      gymId ? Promise.resolve(1) : db.gym.count(),
       gymId
-        ? this.prisma.gym.count({ where: { id: gymId, isActive: true } })
-        : this.prisma.gym.count({ where: { isActive: true } }),
+        ? db.gym.count({ where: { id: gymId, isActive: true } })
+        : db.gym.count({ where: { isActive: true } }),
       gymId
-        ? this.prisma.trainerGym.count({ where: { gymId, isActive: true } })
-        : this.prisma.trainer.count(),
+        ? db.trainerGym.count({ where: { gymId, isActive: true } })
+        : db.trainer.count(),
       gymId
-        ? this.prisma.clientGym.count({ where: { gymId, isActive: true } })
-        : this.prisma.client.count(),
+        ? db.clientGym.count({ where: { gymId, isActive: true } })
+        : db.client.count(),
       gymId
-        ? this.prisma.gymEquipment.count({ where: { gymId } })
-        : this.prisma.gymEquipment.count(),
-      gymId
-        ? this.prisma.workout.count({ where: { gymId } })
-        : this.prisma.workout.count(),
-      this.prisma.workout.count({ where: workoutWhere }),
-      this.prisma.workout
+        ? db.gymEquipment.count({ where: { gymId } })
+        : db.gymEquipment.count(),
+      gymId ? db.workout.count({ where: { gymId } }) : db.workout.count(),
+      db.workout.count({ where: workoutWhere }),
+      db.workout
         .findMany({
           where: workoutWhere,
           distinct: ['clientId'],
           select: { clientId: true },
         })
         .then((rows) => rows.length),
-      this.prisma.workout
+      db.workout
         .findMany({
           where: workoutWhere,
           distinct: ['trainerId'],
           select: { trainerId: true },
         })
         .then((rows) => rows.filter((row) => row.trainerId !== null).length),
-      this.prisma.workoutItem.count({
+      db.workoutItem.count({
         where: {
           equipmentId: { not: null },
           workout: workoutWhere,
         },
       }),
-      this.prisma.workout.count({
+      db.workout.count({
         where: { ...gymScope, date: { gte: from, lte: to } },
       }),
     ]);

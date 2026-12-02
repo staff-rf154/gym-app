@@ -4,7 +4,6 @@ import 'package:intl/intl.dart';
 
 import '../../core/api/api_error.dart';
 import '../auth/auth_controller.dart';
-import '../chats/chats_screen.dart';
 import '../client/client_workout_models.dart';
 import '../client/client_workouts_providers.dart';
 import '../client/workout_view_screen.dart';
@@ -13,13 +12,11 @@ import '../workouts/workouts_providers.dart';
 import 'notification_models.dart';
 import 'notification_providers.dart';
 
-enum _NotificationFilter { all, workout, message, chat, nutrition, system }
+enum _NotificationFilter { all, workout, nutrition, system }
 
 const _filterLabels = <_NotificationFilter, String>{
   _NotificationFilter.all: 'Все',
   _NotificationFilter.workout: 'Тренировки',
-  _NotificationFilter.message: 'Сообщения',
-  _NotificationFilter.chat: 'Чаты',
   _NotificationFilter.nutrition: 'Питание',
   _NotificationFilter.system: 'Система',
 };
@@ -77,8 +74,6 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
     return switch (_filter) {
       _NotificationFilter.all => true,
       _NotificationFilter.workout => notification.type == 'WORKOUT',
-      _NotificationFilter.message => notification.type == 'MESSAGE',
-      _NotificationFilter.chat => notification.type == 'CHAT',
       _NotificationFilter.nutrition => notification.type == 'NUTRITION',
       _NotificationFilter.system => notification.type == 'SYSTEM',
     };
@@ -138,11 +133,6 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
           ),
         );
         return;
-      }
-
-      if (notification.type == 'MESSAGE' || notification.type == 'CHAT') {
-        await Navigator.of(context)
-            .push<void>(MaterialPageRoute(builder: (_) => const ChatsScreen()));
       }
     } catch (error) {
       if (!mounted) {
@@ -255,8 +245,6 @@ class _NotificationsBody extends StatelessWidget {
   IconData _icon(String type) {
     return switch (type) {
       'WORKOUT' => Icons.fitness_center,
-      'MESSAGE' => Icons.chat_bubble_outline,
-      'CHAT' => Icons.forum_outlined,
       'NUTRITION' => Icons.restaurant_outlined,
       _ => Icons.notifications_none,
     };

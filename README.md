@@ -43,10 +43,8 @@ Gym App закрывает полный цикл работы зала:
 - выполнение тренировки клиентом, результаты по упражнениям, авто-закрытие;
 - замеры веса и состава тела, динамика веса;
 - отчёты по посещаемости, оборудованию, тренерам, упражнениям и весу;
-- экспорт отчётов в PDF;
+- экспорт отчётов в PDF (web-admin) и CSV (mobile);
 - питание и рекомендации тренера;
-- чаты клиент↔тренер, клиент↔администратор, тренер↔администратор,
-  тренер↔системный администратор;
 - уведомления и push через Firebase;
 - фоновые операции через очередь на Redis.
 
@@ -61,7 +59,7 @@ Android (TRAINER/CLIENT)            Браузер (ADMIN/ADMINISTRATOR)
             | HTTPS                            | HTTPS :3000
             v                                  v
      +------------------------------------------------+
-     | nginx (web-admin): TLS, SPA, /api/, /socket.io/ |
+     | nginx (web-admin): TLS, SPA, /api/, /uploads/ |
      +----------------------+-------------------------+
                             |
                             v
@@ -72,7 +70,7 @@ Android (TRAINER/CLIENT)            Браузер (ADMIN/ADMINISTRATOR)
                       |           |
                       v           v
               PostgreSQL 16    Redis 7
-              (pgdata)         (кэш, throttler, очередь)
+              primary+replica  (cache/queue/throttler)
                       |
                       v
               uploads/, secrets/,
@@ -82,9 +80,7 @@ Android (TRAINER/CLIENT)            Браузер (ADMIN/ADMINISTRATOR)
 Потоки:
 
 - Web-admin и mobile ходят в один backend через `/api/v1`.
-- nginx проксирует `/api/`, `/socket.io/`, `/uploads/` на backend и
-  отдаёт собранный SPA.
-- WebSocket чата работает в namespace `/chat`.
+- nginx проксирует `/api/`, `/uploads/` на backend и отдаёт собранный SPA.
 - При старте backend применяет миграции Prisma и выполняет идемпотентный
   seed.
 - Тяжёлые операции (demo load/clear, массовые уведомления) выполняются
@@ -102,7 +98,6 @@ backend/                  NestJS API
     administrator/        кабинет администратора зала
     administrators/       управление администраторами (ADMIN)
     auth/                 JWT, refresh, роли
-    chats/                REST + WebSocket чаты
     client-trainers/      связи клиент—тренер
     clients/              клиенты
     common/               guards, decorators, timezone
@@ -146,8 +141,8 @@ Makefile
 | --- | --- | --- |
 | `ADMIN` | web-admin | вся система: залы, справочники, сотрудники, связи, отчёты, настройки сервера |
 | `ADMINISTRATOR` | web-admin | клиенты, тренеры и связи только своего зала, замеры, сброс паролей, шаблоны зала, уведомления |
-| `TRAINER` | mobile | клиенты, календарь, тренировки, шаблоны, прогресс, питание, замеры, чат, push |
-| `CLIENT` | mobile | календарь, тренировка дня, питание, отчёты и PDF, выбор тренера, чат, уведомления, профиль |
+| `TRAINER` | mobile | клиенты, календарь, тренировки, шаблоны, прогресс, питание, замеры, CSV-экспорт, push |
+| `CLIENT` | mobile | календарь, тренировка дня, питание, отчёты и CSV, выбор тренера, уведомления, профиль |
 
 Матрица доступа по ключевым разделам:
 
@@ -162,8 +157,7 @@ Makefile
 | Тренировки и календарь | все | свой зал | свои | свои |
 | Замеры веса | все | свой зал | свои клиенты | свои |
 | Отчёты | все | свой зал | свои клиенты | свои данные |
-| PDF-отчёты | все | свой зал | свои клиенты | свои данные |
-| Чаты | все | свой зал | клиенты, администраторы | тренер, администратор |
+| CSV-отчёты (mobile) | — | — | свои клиенты | свои данные |
 | Рассылки и push | все | свой зал | — | — |
 | Настройки сервера | полный | — | — | — |
 
@@ -196,7 +190,6 @@ PLANNED -> IN_PROGRESS -> COMPLETED
 | `nutrition` | питание и рекомендации |
 | `reports` | отчёты и PDF |
 | `dashboard` | сводка для дашборда |
-| `chats` | REST и WebSocket чаты |
 | `notifications` | уведомления, получатели, FCM |
 | `demo`, `queue` | демо-данные и фоновые операции |
 | `server-settings`, `upload` | настройки сервера и файлы |
@@ -251,34 +244,6 @@ PDF-эндпоинты принимают `period`:
 оборудование. Используется карточками и таблицей на главной странице
 web-admin.
 
-### Чаты
-
-REST: `/api/v1/chats`
-
-- `GET /chats` — список чатов пользователя;
-- `GET /chats/staff` — доступные собеседники;
-- `POST /chats` — создать или получить чат;
-- `GET /chats/:id/messages` — история;
-- `POST /chats/:id/messages` — отправить сообщение;
-- `POST /chats/:id/read` — отметить прочитанным.
-
-WebSocket: namespace `/chat`.
-
-- `chat:join` — подписаться на чат;
-- `chat:leave` — отписаться;
-- `chat:send` — отправить сообщение;
-- `chat:message` — событие нового сообщения.
-
-Доступные пары:
-
-- клиент ↔ тренер;
-- клиент ↔ администратор зала;
-- тренер ↔ администратор зала;
-- тренер ↔ системный администратор.
-
-В ответах чата передаётся `peerRole`, чтобы интерфейс показывал роль
-собеседника.
-
 ### Уведомления и push
 
 - Уведомление создаётся для набора получателей.
@@ -315,7 +280,6 @@ WebSocket: namespace `/chat`.
 - `Workout`, `WorkoutItem`, `WorkoutItemResult` — тренировка, упражнения,
   фактические результаты.
 - `NutritionRecommendation` — рекомендации по питанию.
-- `Chat`, `Message` — чаты и сообщения.
 - `Notification`, `NotificationRecipient` — уведомления.
 - `RefreshToken` — refresh-токены с ротацией.
 
@@ -404,7 +368,11 @@ docker compose down -v   # с удалением БД
 | --- | --- |
 | `REDIS_PASSWORD` | пароль Redis |
 | `REDIS_URL` | явный URL Redis, приоритетнее host/port |
+| `REDIS_CACHE_URL`, `REDIS_QUEUE_URL`, `REDIS_THROTTLER_URL` | отдельные Redis для ролей (приоритетнее `REDIS_URL`) |
+| `REDIS_CACHE_DB`, `REDIS_QUEUE_DB`, `REDIS_THROTTLER_DB` | номера логических БД ролей, по умолчанию 0/1/2 |
 | `REDIS_HOST`, `REDIS_PORT` | адрес Redis, по умолчанию `127.0.0.1:6379` |
+| `DATABASE_REPLICA_URL` | реплика PostgreSQL для чтения отчётов/дашборда/PDF; пусто = primary |
+| `REPLICATION_PASSWORD` | пароль роли `replicator` для streaming replication |
 | `CORS_ORIGINS` | разрешённые origin через запятую |
 | `ENABLE_SWAGGER` | включает Swagger, по умолчанию включён |
 | `FCM_CREDENTIALS_JSON` | сервисный аккаунт Firebase, пусто = push выключен |
@@ -495,14 +463,19 @@ flutter run --dart-define=API_URL=https://demogym.staff-rf.ru:3000
 
 ### Кэш и Redis
 
-- Кэш отчётов и части чтений — Redis.
+- Кэш отчётов, дашборда и части чтений — Redis (роль `cache`, DB 0).
+- Очередь фоновых операций — отдельное подключение (роль `queue`, DB 1).
+- Throttler — отдельное подключение (роль `throttler`, DB 2).
 - При недоступности Redis backend работает через fallback.
 - Инвалидация кэша выполняется интерсептором после изменений.
-- Очередь фоновых операций использует тот же Redis.
+- Отчёты, дашборд и PDF читаются с реплики PostgreSQL; при её
+  недоступности `PrismaReadService` повторяет запрос на primary.
 
 ### Статика и файлы
 
 - `uploads/` монтируется в контейнер и отдаётся через backend.
+- `postgres-replica` использует `postgres-config/init-replica.sh` и
+  streaming replication; состояние видно в `GET /api/v1/health`.
 - `secrets/` монтируется только на чтение.
 - `server-config/` и `ssl/` используются настройками сервера и nginx.
 - Шрифт PDF ищется относительно backend, поэтому PDF работает независимо
@@ -527,7 +500,6 @@ axios, dayjs.
 - `/protected/reports/attendance`,
   `/protected/reports/equipment`, `/protected/reports/trainers` — отчёты;
 - `/protected/notifications` — рассылки;
-- `/protected/chats` — чаты;
 - `/protected/settings` — настройки сервера;
 - `/protected/administrators` — администраторы (ADMIN);
 - `/protected/administrator/clients`,
@@ -545,13 +517,17 @@ pnpm lint
 pnpm build
 ```
 
-В production nginx слушает HTTPS :3000, проксирует `/api/`, `/socket.io/`,
-`/uploads/` на backend :8080 и отдаёт SPA.
+В production nginx слушает HTTPS :3000, проксирует `/api/`, `/uploads/`
+на backend :8080 и отдаёт SPA.
 
 ## Mobile
 
 - Одно приложение для `TRAINER` и `CLIENT`; роль определяется при входе.
-- Версия: `1.0.10+12` (`versionName 1.0.10`, `versionCode 12`).
+- Экспорт отчётов по весу и упражнениям — CSV (UTF-8 с BOM, `;`),
+  файл открывается таблицей; PDF-экспорт остаётся в web-admin.
+- Офлайн-режим: кэш GET-ответов в SQLite, очередь изменений и фоновая
+  синхронизация WorkManager; баннер показывает офлайн и размер очереди.
+- Версия: `1.0.11+13` (`versionName 1.0.11`, `versionCode 13`).
 - applicationId: `com.gymapp.gym_trainer`.
 - API по умолчанию: `https://demogym.staff-rf.ru:3000`.
 - `API_URL` задаёт хост; `/api/v1` добавляется автоматически.
@@ -596,9 +572,9 @@ sha256sum mobile/build/app/outputs/flutter-apk/app-release.apk \
 - календарь и тренировка дня;
 - выполнение упражнений и сохранение результатов;
 - шаблоны тренировок;
-- вес, прогресс и PDF-отчёты;
+- вес, прогресс и CSV-отчёты;
 - питание;
-- чаты;
+- офлайн-режим с очередью изменений и фоновой синхронизацией;
 - уведомления и push;
 - профиль и настройки.
 
@@ -687,12 +663,11 @@ pnpm exec jest --config jest.config.js --runInBand \
 pnpm exec jest --config jest.config.js --runInBand \
   --testPathPattern "src/reports/.*\.e2e-spec\.ts$"
 pnpm exec jest --config jest.config.js --runInBand \
-  --testPathPattern "src/chats/.*\.e2e-spec\.ts$"
 ```
 
 E2E используют отдельную БД `gym_test` и не затрагивают рабочую. Тесты
-чат-WebSocket, очереди и FCM требуют доступных Redis/сети; для локальных
-прогонов допускается `ENABLE_SYNC_QUEUE=false`.
+очереди и FCM требуют доступных Redis/сети; для локальных прогонов
+допускается `ENABLE_SYNC_QUEUE=false`.
 
 Предупреждения `FCM credentials not found ... push disabled` ожидаемы без
 Firebase и не являются ошибкой.
@@ -776,7 +751,6 @@ docker compose logs -f redis
 | PDF не скачивается | `Content-Disposition`, шрифт PDF, лог backend |
 | Ошибка TLS | сертификат в `ssl/` или `server-config/tls`, затем `make apply-server` |
 | Push не приходит | `FCM_CREDENTIALS_JSON`, `secrets/fcm.json`, токен устройства |
-| Чат не обновляется | `/socket.io/` в nginx, namespace `/chat`, CORS |
 | Очередь не работает | Redis healthy, `ENABLE_SYNC_QUEUE`, ключи `queue:sync:*` |
 | БД недоступна | `docker compose ps`, healthcheck postgres, `DATABASE_URL` |
 
@@ -797,9 +771,9 @@ docker compose logs -f redis
 ## Известные ограничения
 
 - Push требует реальный сервисный аккаунт Firebase и физическое устройство.
-- Чат рассчитан на один инстанс backend: Redis pub/sub для WebSocket не
-  используется.
-- Офлайн-режим, оплата и iOS — вне MVP.
+- Офлайн-очередь не гарантирует серверную идемпотентность POST: при потере
+  ответа возможен повторный старт/финиш тренировки.
+- Оплата и iOS — вне MVP.
 - Restore архивного тренера не предусмотрен.
 - UI-переключатели страниц в web-admin не реализованы (API готов).
 - Новые залы не наполняются дефолтными тренажёрами автоматически.

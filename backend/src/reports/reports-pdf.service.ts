@@ -9,7 +9,7 @@ import { Role, WorkoutStatus } from '@prisma/client';
 import PDFDocument from 'pdfkit';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { PrismaService } from '../prisma/prisma.service';
+import { PrismaReadService } from '../prisma/prisma-read.service';
 import { dateStringInTimezone } from '../common/timezone';
 import { ReportPdfQueryDto } from './dto/report-pdf-query.dto';
 import { ReportsService } from './reports.service';
@@ -45,7 +45,7 @@ function resolveFontPath(): string | null {
 @Injectable()
 export class ReportsPdfService {
   constructor(
-    private readonly prisma: PrismaService,
+    private readonly read: PrismaReadService,
     private readonly reportsService: ReportsService,
   ) {}
 
@@ -56,7 +56,7 @@ export class ReportsPdfService {
   ): Promise<Buffer> {
     const client = await this.resolveClient(userId, role, query.client_id);
     const period = this.resolvePeriod(query, client.timezone);
-    const measurements = await this.prisma.weightMeasurement.findMany({
+    const measurements = await this.read.client.weightMeasurement.findMany({
       where: {
         clientId: client.id,
         ...(role === Role.TRAINER ? { measuredBy: userId } : {}),
@@ -92,7 +92,7 @@ export class ReportsPdfService {
   ): Promise<Buffer> {
     const client = await this.resolveClient(userId, role, query.client_id);
     const period = this.resolvePeriod(query, client.timezone);
-    const items = await this.prisma.workoutItem.findMany({
+    const items = await this.read.client.workoutItem.findMany({
       where: {
         workout: {
           clientId: client.id,
@@ -254,7 +254,7 @@ export class ReportsPdfService {
     clientId?: string,
   ): Promise<ReportClient> {
     if (role === Role.CLIENT) {
-      const client = await this.prisma.client.findUnique({
+      const client = await this.read.client.client.findUnique({
         where: { userId },
         include: { user: { select: { name: true, timezone: true } } },
       });
@@ -278,7 +278,7 @@ export class ReportsPdfService {
       throw new BadRequestException('client_id is required');
     }
 
-    const client = await this.prisma.client.findUnique({
+    const client = await this.read.client.client.findUnique({
       where: { id: clientId },
       include: { user: { select: { name: true, timezone: true } } },
     });
@@ -290,12 +290,12 @@ export class ReportsPdfService {
     let trainerId: string | undefined;
 
     if (role === Role.TRAINER) {
-      const trainer = await this.prisma.trainer.findUnique({
+      const trainer = await this.read.client.trainer.findUnique({
         where: { userId },
         select: { id: true },
       });
       const link = trainer
-        ? await this.prisma.clientTrainer.findFirst({
+        ? await this.read.client.clientTrainer.findFirst({
             where: { clientId, trainerId: trainer.id, isActive: true },
             select: { id: true },
           })
@@ -309,12 +309,12 @@ export class ReportsPdfService {
     }
 
     if (role === Role.ADMINISTRATOR) {
-      const administrator = await this.prisma.administrator.findUnique({
+      const administrator = await this.read.client.administrator.findUnique({
         where: { userId },
         select: { gymId: true },
       });
       const link = administrator
-        ? await this.prisma.clientGym.findFirst({
+        ? await this.read.client.clientGym.findFirst({
             where: {
               clientId,
               gymId: administrator.gymId,

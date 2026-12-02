@@ -12,7 +12,6 @@ import ClientsPage from './pages/Clients';
 import ClientWeightPage from './pages/ClientWeight';
 import TrainersPage from './pages/Trainers';
 import NotificationsPage from './pages/Notifications';
-import ChatsPage from './pages/Chats';
 import SettingsPage from './pages/Settings';
 import Forbidden from './pages/Forbidden';
 import AdministratorsPage from './pages/Administrators';
@@ -269,14 +268,6 @@ export const router = createBrowserRouter([
             element: (
               <RoleRoute roles={['ADMIN']}>
                 <NotificationsPage />
-              </RoleRoute>
-            ),
-          },
-          {
-            path: 'chats',
-            element: (
-              <RoleRoute roles={['ADMIN', 'ADMINISTRATOR']}>
-                <ChatsPage />
               </RoleRoute>
             ),
           },

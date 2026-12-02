@@ -1,5 +1,7 @@
 import 'package:dio/dio.dart';
 
+import '../offline/offline_interceptor.dart';
+
 class AuthException implements Exception {
   const AuthException(this.message);
 
@@ -13,7 +15,13 @@ String apiErrorMessage(Object error) {
   if (error is AuthException) {
     return error.message;
   }
+  if (error is OfflineQueuedException) {
+    return error.toString();
+  }
   if (error is DioException) {
+    if (error.error is OfflineQueuedException) {
+      return error.error.toString();
+    }
     final data = error.response?.data;
     if (data is Map) {
       final message = data['message'];
